@@ -183,6 +183,7 @@ nav button.on{color:var(--acc-text)}nav button.on svg{stroke-width:2.5}
 input[type=file]{max-width:100%}.sr{white-space:nowrap}label:has(>input.sr),label:has(>input[type=file]){position:relative;overflow:hidden}
 
 .brand{display:flex;align-items:center;justify-content:center;gap:14px;margin:18px 0 22px;letter-spacing:.06em;line-height:1.25}.brand img{width:64px;height:64px}
+.gate{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:16px}.gate li{display:flex;gap:14px;align-items:flex-start}.gi{flex:none;width:44px;height:44px;border-radius:13px;background:var(--card2);color:var(--acc);display:grid;place-items:center}
 </style>
 </head>
 <body>
@@ -1270,9 +1271,22 @@ function installCard() {
   if (!window.INSTALLABLE || native || inFrame || standalone()) return '';
   const ios = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
   if (ios) return `<div class="card mb" style="border-color:var(--acc)"><h2>Install on your iPhone or iPad</h2><ol style="margin:8px 0 0;padding-inline-start:22px"><li>Open this page in Safari.</li><li>Tap the Share button (a square with an arrow up).</li><li>Tap "Add to Home Screen", then "Add".</li></ol><p class="small mute mt">Do this first, then set up inside the installed app. It keeps its own data.</p></div>`;
-  return installer ? `<div class="card mb row between" style="border-color:var(--acc)"><b>Install as an app</b>${btn('Install', 'install', {}, 'p')}</div>` : '';
+  return installer && !/Android/.test(navigator.userAgent) ? `<div class="card mb row between" style="border-color:var(--acc)"><b>Install as an app</b>${btn('Install', 'install', {}, 'p')}</div>` : '';
 }
 A.install = async () => { const i = installer; installer = null; await i.prompt(); render(true); };
+/* First screen on a phone when someone opens the link: put the app on the home screen */
+let skipGate = false;
+const isIos = () => /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+const showGate = () => { if (!window.INSTALLABLE || native || inFrame || standalone() || skipGate || S.setup) return false; try { if (sessionStorage.getItem('fit8.browser')) return false; } catch {} return isIos() || /Android/.test(navigator.userAgent); };
+function gate() {
+  const svg = p => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`, li = (i, t, sub = '') => `<li><span class="gi">${svg(i)}</span><span><b>${t}</b>${sub ? `<br><span class="small mute">${sub}</span>` : ''}</span></li>`;
+  const share = 'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2', add = 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 8v8M8 12h8', ok = IC.check;
+  const how = isIos() ? `<div class="card"><h2>Add it to your iPhone</h2><ol class="gate">${li(share, 'Tap the Share button', 'It is at the bottom or top of the screen. If you do not see it, tap the three dots first.')}${li(add, 'Tap "Add to Home Screen"', 'Scroll down in the list to find it.')}${li(ok, 'Tap "Add"', 'Then open the app from its new icon.')}</ol></div><div class="card mt"><p class="small mute mb">Not working? You may be inside a chat app. Copy the link and open it in Safari.</p>${btn('Copy link', 'gateCopy', {}, 'full')}</div>`
+    : `<div class="card"><h2>You have an Android phone</h2><p class="mt">This link is for iPhone. For Android there is an app file (APK). Ask the person who sent you this link for it.</p></div>`;
+  return `<div style="max-width:480px;margin:auto;text-align:center"><img src="${$('link[rel=icon]').href}" alt="" style="width:104px;height:104px;margin:26px auto 14px;display:block"><h1>RELQEN FITNESS TRACKER</h1><p class="mute" style="margin:8px 0 22px">Food, drinks, workouts and progress. What you note stays on your phone.</p><div style="text-align:start">${how}</div><div class="mt">${btn('Use it in the browser instead', 'gateSkip', {}, 'full')}</div></div>`;
+}
+A.gateSkip = () => { skipGate = true; try { sessionStorage.setItem('fit8.browser', '1'); } catch {} render(); };
+A.gateCopy = async () => { try { await navigator.clipboard.writeText(location.href); toast('Link copied'); } catch { openSheet(() => ['Copy this link', `<p style="overflow-wrap:anywhere;user-select:all">${esc(location.href)}</p>`]); } };
 /* ================= EVENTS AND START ================= */
 const C = {
   exMany: e => { $('#ownBox').hidden = e.value !== 'own'; },
@@ -1432,6 +1446,7 @@ A.weightMore = () => { closeSheet(); fullWeight({ dataset: {} }); };
 /* ---------- setup answers typed so far survive a switch ---------- */
 function keepSetup() { const f = $('#view form[data-f=setup0]'); if (S.setup || !f || !D) return; const w = num(f.elements.kg.value), h = num(f.elements.height.value), a = num(f.elements.age.value);
   Object.assign(D.p, { name: f.elements.name.value, sex: f.elements.sex.value, age: a > 0 ? a : null }); if (w > 0 && h > 0) { D.p.startWeight = imp() ? w / LB : w; D.p.height = imp() ? h * IN : h; D.filled = true; } }
+const setupView = V.setup; V.setup = () => showGate() ? gate() : setupView();
 start();
 </script>
 </body>
